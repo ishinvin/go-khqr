@@ -1,6 +1,7 @@
 package khqr
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -27,6 +28,11 @@ func formatAmount(amount float64, currency Currency) string {
 	s = strings.TrimRight(s, "0")
 	s = strings.TrimRight(s, ".")
 	return s
+}
+
+// formatMaxPayments formats max payments zero-padded to at least 2 digits (05, 150).
+func formatMaxPayments(n int) string {
+	return fmt.Sprintf("%0*d", maxPaymentsMinDigits, n)
 }
 
 // formatTimestamp formats a Unix millisecond timestamp as a string.

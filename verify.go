@@ -33,7 +33,7 @@ func verify(qr string) error {
 		return err
 	}
 
-	data, err := decode(qr)
+	data, err := decodeRaw(qr)
 	if err != nil {
 		return err
 	}
