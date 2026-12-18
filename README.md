@@ -164,19 +164,21 @@ if err := khqr.Verify(qrString); err != nil {
 
 ### Optional Fields
 
-| Field                   | Type     | Max Length | Description                                              |
-| ----------------------- | -------- | ---------- | -------------------------------------------------------- |
-| `AcquiringBank`         | `string` | 32         | Acquiring bank name                                      |
-| `AccountInfo`           | `string` | 32         | Additional account information                           |
-| `UPIAccountInfo`        | `string` | 99         | UPI account info (not supported with USD)                |
-| `BillNumber`            | `string` | 25         | Bill/invoice number                                      |
-| `StoreLabel`            | `string` | 25         | Store identifier                                         |
-| `TerminalLabel`         | `string` | 25         | Terminal identifier                                      |
-| `MobileNumber`          | `string` | 25         | Mobile number                                            |
-| `Purpose`               | `string` | 25         | Purpose of transaction                                   |
-| `AltLanguagePreference` | `string` | 2          | ISO 639-1 code (e.g. `"km"`); requires `AltMerchantName` |
-| `AltMerchantName`       | `string` | 25         | Required when `AltLanguagePreference` is set             |
-| `AltMerchantCity`       | `string` | 15         | Alternate language city name                             |
+| Field                   | Type     | Max Length | Description                                                         |
+| ----------------------- | -------- | ---------- | ------------------------------------------------------------------- |
+| `AcquiringBank`         | `string` | 32         | Acquiring bank name                                                 |
+| `AccountInfo`           | `string` | 32         | Additional account information                                      |
+| `UPIAccountInfo`        | `string` | 99         | UPI account info (not supported with USD)                           |
+| `BillNumber`            | `string` | 25         | Bill/invoice number                                                 |
+| `StoreLabel`            | `string` | 25         | Store identifier                                                    |
+| `TerminalLabel`         | `string` | 25         | Terminal identifier                                                 |
+| `MobileNumber`          | `string` | 25         | Mobile number                                                       |
+| `Purpose`               | `string` | 25         | Purpose of transaction                                              |
+| `AltLanguagePreference` | `string` | 2          | ISO 639-1 code (e.g. `"km"`); requires `AltMerchantName`            |
+| `AltMerchantName`       | `string` | 25         | Required when `AltLanguagePreference` is set                        |
+| `AltMerchantCity`       | `string` | 15         | Alternate language city name                                        |
+| `OneLink`               | `*bool`  | -          | `true` = OneLink, `false` = not; `nil` leaves it out                |
+| `MaxPayments`           | `*int`   | -          | `0` = unlimited, `1` = one-time, max `999999`; `nil` leaves it out. |
 
 ## MerchantInfo
 
@@ -206,22 +208,39 @@ if err := khqr.Verify(qrString); err != nil {
 
 ### Optional Fields
 
-| Field                   | Type     | Max Length | Description                                              |
-| ----------------------- | -------- | ---------- | -------------------------------------------------------- |
-| `UPIAccountInfo`        | `string` | 99         | UPI account info (not supported with USD)                |
-| `BillNumber`            | `string` | 25         | Bill/invoice number                                      |
-| `StoreLabel`            | `string` | 25         | Store identifier                                         |
-| `TerminalLabel`         | `string` | 25         | Terminal identifier                                      |
-| `MobileNumber`          | `string` | 25         | Mobile number                                            |
-| `Purpose`               | `string` | 25         | Purpose of transaction                                   |
-| `AltLanguagePreference` | `string` | 2          | ISO 639-1 code (e.g. `"km"`); requires `AltMerchantName` |
-| `AltMerchantName`       | `string` | 25         | Required when `AltLanguagePreference` is set             |
-| `AltMerchantCity`       | `string` | 15         | Alternate language city name                             |
+| Field                   | Type     | Max Length | Description                                                         |
+| ----------------------- | -------- | ---------- | ------------------------------------------------------------------- |
+| `UPIAccountInfo`        | `string` | 99         | UPI account info (not supported with USD)                           |
+| `BillNumber`            | `string` | 25         | Bill/invoice number                                                 |
+| `StoreLabel`            | `string` | 25         | Store identifier                                                    |
+| `TerminalLabel`         | `string` | 25         | Terminal identifier                                                 |
+| `MobileNumber`          | `string` | 25         | Mobile number                                                       |
+| `Purpose`               | `string` | 25         | Purpose of transaction                                              |
+| `AltLanguagePreference` | `string` | 2          | ISO 639-1 code (e.g. `"km"`); requires `AltMerchantName`            |
+| `AltMerchantName`       | `string` | 25         | Required when `AltLanguagePreference` is set                        |
+| `AltMerchantCity`       | `string` | 15         | Alternate language city name                                        |
+| `OneLink`               | `*bool`  | -          | `true` = OneLink, `false` = not; `nil` leaves it out                |
+| `MaxPayments`           | `*int`   | -          | `0` = unlimited, `1` = one-time, max `999999`; `nil` leaves it out. |
 
 ## Static vs Dynamic QR
 
 - **Static QR** (`Amount = 0`): No amount encoded, reusable for multiple payments.
 - **Dynamic QR** (`Amount > 0`): Includes a specific amount and requires an `ExpirationTimestamp` (unix milliseconds).
+
+## Tag 99
+
+Every generated QR, static or dynamic, carries tag 99. Sub-tags are written in numeric order:
+
+| Sub-tag | Meaning              | Written     | Value                                                                      |
+| ------- | -------------------- | ----------- | -------------------------------------------------------------------------- |
+| `00`    | Creation timestamp   | Dynamic QRs | Unix milliseconds                                                          |
+| `01`    | Expiration timestamp | Dynamic QRs | 13 digits, unix milliseconds                                               |
+| `02`    | Unique ID            | Always      | 14 characters from `0-9 A-Z a-z`: 8-character base-62 timestamp + 6 random |
+| `03`    | OneLink              | If set      | `01` = yes, `00` = no                                                      |
+| `04`    | Max payments         | If set      | `00` = unlimited, `01`-`999999` = limit, at least 2 digits (`05`, `150`)   |
+
+`Verify` and `Decode` treat sub-tags `02` to `04` as optional, so QRs generated before they existed stay valid.
+`Verify` rejects a sub-tag that is present but invalid (`ErrUniqueIDInvalid`, `ErrOneLinkInvalid`, `ErrMaxPaymentsInvalid`).
 
 ## Currency
 

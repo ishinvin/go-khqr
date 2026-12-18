@@ -32,6 +32,10 @@ type IndividualInfo struct {
 	AltLanguagePreference string // ISO 639-1 (2 chars); requires AltMerchantName
 	AltMerchantName       string // required when AltLanguagePreference is set, max 25 characters
 	AltMerchantCity       string // max 15 characters
+
+	// Optional fields (tag 99); nil leaves the sub-tag out of the QR.
+	OneLink     *bool // true writes 01, false writes 00
+	MaxPayments *int  // 0 for unlimited, 1 for one-time, up to 999999
 }
 
 // MerchantInfo contains information for generating a merchant KHQR code.
@@ -61,6 +65,10 @@ type MerchantInfo struct {
 	AltLanguagePreference string // ISO 639-1 (2 chars); requires AltMerchantName
 	AltMerchantName       string // required when AltLanguagePreference is set, max 25 characters
 	AltMerchantCity       string // max 15 characters
+
+	// Optional fields (tag 99); nil leaves the sub-tag out of the QR.
+	OneLink     *bool // true writes 01, false writes 00
+	MaxPayments *int  // 0 for unlimited, 1 for one-time, up to 999999
 }
 
 // Data contains the generated QR string.
@@ -106,4 +114,14 @@ type DecodedData struct {
 	AltLanguagePreference   string
 	AltMerchantName         string
 	AltMerchantCity         string
+	UniqueID                string // empty when absent
+	OneLink                 *bool  // nil when absent or invalid
+	MaxPayments             *int   // nil when absent or invalid; 0 means unlimited
+}
+
+// decodedDataRaw is DecodedData plus raw tag 99 values, for Verify only.
+type decodedDataRaw struct {
+	DecodedData
+	oneLink     string
+	maxPayments string
 }

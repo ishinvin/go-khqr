@@ -73,10 +73,19 @@ const (
 	subtagMerchantCityAlt    = "02"
 )
 
-// Subtag codes for timestamp (tag 99)
+// Subtag codes for tag 99
 const (
 	subtagCreationTimestamp   = "00"
 	subtagExpirationTimestamp = "01"
+	subtagUniqueID            = "02"
+	subtagOneLink             = "03"
+	subtagMaxPayments         = "04"
+)
+
+// Values of the OneLink flag (tag 99, subtag 03)
+const (
+	oneLinkYes = "01"
+	oneLinkNo  = "00"
 )
 
 // Internal default values
@@ -106,4 +115,6 @@ const (
 	maxMerchantNameAltLength = 25
 	maxMerchantCityAltLength = 15
 	languagePreferenceLength = 2
+	maxPaymentsLimit         = 999999
+	maxPaymentsMinDigits     = 2
 )

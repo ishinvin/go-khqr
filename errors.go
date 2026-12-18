@@ -74,4 +74,7 @@ var (
 	ErrInvalidTimestamp               = &Error{Code: 49, Message: "Expiration timestamp length is invalid"}
 	ErrExpirationInPast               = &Error{Code: 50, Message: "Expiration timestamp is in the past"}
 	ErrMerchantCategoryCodeInvalid    = &Error{Code: 51, Message: "Invalid Merchant Category Code"}
+	ErrUniqueIDInvalid                = &Error{Code: 56, Message: "Unique ID must be 14 letters or digits"}
+	ErrOneLinkInvalid                 = &Error{Code: 57, Message: "OneLink flag must be 00 (no) or 01 (yes)"}
+	ErrMaxPaymentsInvalid             = &Error{Code: 58, Message: "Max payments must be a number from 0 to 999999"}
 )
