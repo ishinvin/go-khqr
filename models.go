@@ -114,14 +114,14 @@ type DecodedData struct {
 	AltLanguagePreference   string
 	AltMerchantName         string
 	AltMerchantCity         string
-	UniqueID                string // empty when absent
+	UniqueID                string // empty when absent or invalid
 	OneLink                 *bool  // nil when absent or invalid
 	MaxPayments             *int   // nil when absent or invalid; 0 means unlimited
 }
 
-// decodedDataRaw is DecodedData plus raw tag 99 values, for Verify only.
-type decodedDataRaw struct {
+// rawDecodedData is DecodedData with OneLink and MaxPayments as raw strings, for verify.
+type rawDecodedData struct {
 	DecodedData
-	oneLink     string
-	maxPayments string
+	OneLink     string
+	MaxPayments string
 }

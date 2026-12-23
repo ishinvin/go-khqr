@@ -11,6 +11,10 @@ import (
 
 var accountIDRegex = regexp.MustCompile(`^[^@]+@[^@]+$`)
 var merchantCategoryCodeRegex = regexp.MustCompile(`^\d{1,4}$`)
+var uniqueIDRegex = regexp.MustCompile(`^[0-9A-Za-z]{14}$`)
+
+// maxPaymentsRegex: two digits, or three to six without a leading zero (05, 150 valid; 5, 005 not).
+var maxPaymentsRegex = regexp.MustCompile(`^(?:\d{2}|[1-9]\d{2,5})$`)
 
 var (
 	khrCode = formatCurrency(KHR)
@@ -118,6 +122,13 @@ func validateTimestamp(expiration int64, amount float64) error {
 		return ErrExpirationInPast
 	}
 
+	return nil
+}
+
+func validateMaxPaymentsForGenerate(n *int) error {
+	if n != nil && (*n < 0 || *n > maxPaymentsLimit) {
+		return ErrMaxPaymentsInvalid
+	}
 	return nil
 }
 
@@ -266,14 +277,14 @@ func validateCountryCode(cc string) error {
 	return nil
 }
 
-func validateUPIForDecode(upi, transactionCurrency, countryCode string) error {
-	if strings.TrimSpace(upi) == "" {
+func (data *rawDecodedData) validateUPI() error {
+	if strings.TrimSpace(data.UPIAccountInfo) == "" {
 		return nil
 	}
-	if transactionCurrency == usdCode && countryCode != defaultCountryCode {
+	if data.TransactionCurrency == usdCode && data.CountryCode != defaultCountryCode {
 		return ErrUPINotSupportUSD
 	}
-	if utf8.RuneCountInString(upi) > maxUPILength {
+	if utf8.RuneCountInString(data.UPIAccountInfo) > maxUPILength {
 		return ErrUPITooLong
 	}
 	return nil
@@ -301,6 +312,7 @@ func (info *IndividualInfo) validate() error {
 		return validateLanguageTemplate(info.AltLanguagePreference, info.AltMerchantName, info.AltMerchantCity)
 	})
 	c.check(func() error { return validateTimestamp(info.ExpirationTimestamp, info.Amount) })
+	c.check(func() error { return validateMaxPaymentsForGenerate(info.MaxPayments) })
 	return c.err
 }
 
@@ -324,10 +336,11 @@ func (info *MerchantInfo) validate() error {
 		return validateLanguageTemplate(info.AltLanguagePreference, info.AltMerchantName, info.AltMerchantCity)
 	})
 	c.check(func() error { return validateTimestamp(info.ExpirationTimestamp, info.Amount) })
+	c.check(func() error { return validateMaxPaymentsForGenerate(info.MaxPayments) })
 	return c.err
 }
 
-func (data *DecodedData) validate() error {
+func (data *rawDecodedData) validate() error {
 	var c checker
 	var isDynamic bool
 	c.check(func() error { return validateCRC(data.CRC) })
@@ -358,19 +371,18 @@ func (data *DecodedData) validate() error {
 	c.optional(data.StoreLabel, maxStoreLabelLength, ErrStoreLabelTooLong)
 	c.optional(data.TerminalLabel, maxTerminalLabelLength, ErrTerminalLabelTooLong)
 	c.optional(data.Purpose, maxPurposeLength, ErrPurposeTooLong)
+	c.check(func() error { return data.validateUPI() })
+	c.check(func() error { return data.validateOneLinkFields() })
 	c.check(func() error {
-		return validateUPIForDecode(data.UPIAccountInfo, data.TransactionCurrency, data.CountryCode)
+		if isDynamic {
+			return data.validateDynamicFields()
+		}
+		return nil
 	})
-	if c.err != nil {
-		return c.err
-	}
-	if isDynamic {
-		return data.validateDynamicFields()
-	}
-	return nil
+	return c.err
 }
 
-func (data *DecodedData) validateTransactionAmount() error {
+func (data *rawDecodedData) validateTransactionAmount() error {
 	if data.TransactionAmount == "" {
 		return nil
 	}
@@ -399,7 +411,7 @@ func (data *DecodedData) validateTransactionAmount() error {
 	return nil
 }
 
-func (data *DecodedData) validateDynamicFields() error {
+func (data *rawDecodedData) validateDynamicFields() error {
 	if strings.TrimSpace(data.TransactionAmount) == "" {
 		return ErrInvalidDynamicKHQR
 	}
@@ -415,6 +427,20 @@ func (data *DecodedData) validateDynamicFields() error {
 	}
 	if time.Now().UnixMilli() > ts {
 		return ErrKHQRExpired
+	}
+	return nil
+}
+
+// validateOneLinkFields validates tag 99 sub-tags 02 to 04; an absent sub-tag is valid.
+func (data *rawDecodedData) validateOneLinkFields() error {
+	if data.UniqueID != "" && !uniqueIDRegex.MatchString(data.UniqueID) {
+		return ErrUniqueIDInvalid
+	}
+	if data.OneLink != "" && data.OneLink != oneLinkYes && data.OneLink != oneLinkNo {
+		return ErrOneLinkInvalid
+	}
+	if data.MaxPayments != "" && !maxPaymentsRegex.MatchString(data.MaxPayments) {
+		return ErrMaxPaymentsInvalid
 	}
 	return nil
 }

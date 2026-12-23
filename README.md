@@ -241,6 +241,7 @@ Every generated QR, static or dynamic, carries tag 99. Sub-tags are written in n
 
 `Verify` and `Decode` treat sub-tags `02` to `04` as optional, so QRs generated before they existed stay valid.
 `Verify` rejects a sub-tag that is present but invalid (`ErrUniqueIDInvalid`, `ErrOneLinkInvalid`, `ErrMaxPaymentsInvalid`).
+`Decode` never rejects one: an invalid `UniqueID` comes back empty, an invalid `OneLink` or `MaxPayments` as `nil`.
 
 ## Currency
 

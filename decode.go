@@ -1,6 +1,9 @@
 package khqr
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // fieldMaps holds pre-built tag -> field pointer maps used during decoding.
 type fieldMaps struct {
@@ -13,7 +16,7 @@ type fieldMaps struct {
 }
 
 // decodeMaps builds all field maps once for the decode pass.
-func (data *DecodedData) decodeMaps() fieldMaps {
+func decodeMaps(data *rawDecodedData) fieldMaps {
 	return fieldMaps{
 		topLevel: map[string]*string{
 			tagPayloadFormatIndicator: &data.PayloadFormatIndicator,
@@ -52,32 +55,51 @@ func (data *DecodedData) decodeMaps() fieldMaps {
 		timestamp: map[string]*string{
 			subtagCreationTimestamp:   &data.CreationTimestamp,
 			subtagExpirationTimestamp: &data.ExpirationTimestamp,
+			subtagUniqueID:            &data.UniqueID,
+			subtagOneLink:             &data.OneLink,
+			subtagMaxPayments:         &data.MaxPayments,
 		},
 	}
 }
 
 // decode parses a KHQR string without validating CRC, returning the decoded data.
 func decode(qr string) (*DecodedData, error) {
-	qr = strings.TrimSpace(qr)
+	raw, err := decodeRaw(qr)
+	if err != nil {
+		return nil, err
+	}
+	return raw.toDecodedData(), nil
+}
 
-	entries, err := parseTLV(qr)
+// decodeRaw parses a KHQR string without validating CRC, keeping OneLink and MaxPayments as written.
+func decodeRaw(qr string) (*rawDecodedData, error) {
+	entries, err := parseTLV(strings.TrimSpace(qr))
 	if err != nil {
 		return nil, ErrInvalidQR
 	}
 
-	data := &DecodedData{}
-	dm := data.decodeMaps()
+	data := &rawDecodedData{}
+	dm := decodeMaps(data)
 	for _, entry := range entries {
 		if err := decodeEntry(entry, data, dm); err != nil {
 			return nil, err
 		}
 	}
-
 	return data, nil
 }
 
+// toDecodedData returns DecodedData with tag 99 sub-tags 02 to 04 parsed; invalid values are dropped.
+func (data *rawDecodedData) toDecodedData() *DecodedData {
+	decoded := data.DecodedData
+	if !uniqueIDRegex.MatchString(decoded.UniqueID) {
+		decoded.UniqueID = ""
+	}
+	decoded.OneLink, decoded.MaxPayments = parseOneLinkFields(data.OneLink, data.MaxPayments)
+	return &decoded
+}
+
 // decodeEntry dispatches a single top-level TLV entry to the appropriate handler.
-func decodeEntry(entry tlv, data *DecodedData, dm fieldMaps) error {
+func decodeEntry(entry tlv, data *rawDecodedData, dm fieldMaps) error {
 	if ptr := dm.topLevel[entry.Tag]; ptr != nil {
 		*ptr = entry.Value
 		return nil
@@ -112,4 +134,21 @@ func decodeSubtags(value string, fields map[string]*string) error {
 		}
 	}
 	return nil
+}
+
+// parseOneLinkFields parses tag 99's OneLink flag and max payments; invalid values yield nil.
+func parseOneLinkFields(oneLink, maxPayments string) (*bool, *int) {
+	var flag *bool
+	if oneLink == oneLinkYes || oneLink == oneLinkNo {
+		v := oneLink == oneLinkYes
+		flag = &v
+	}
+
+	var limit *int
+	if maxPaymentsRegex.MatchString(maxPayments) {
+		if n, err := strconv.Atoi(maxPayments); err == nil {
+			limit = &n
+		}
+	}
+	return flag, limit
 }
