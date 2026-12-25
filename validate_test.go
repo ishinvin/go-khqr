@@ -495,7 +495,7 @@ func TestValidateCountryCode(t *testing.T) {
 	}
 }
 
-func TestValidateUPIForDecode(t *testing.T) {
+func TestValidateDecodedUPI(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -514,9 +514,14 @@ func TestValidateUPIForDecode(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got := validateUPIForDecode(tt.upi, tt.txCurrency, tt.countryCode)
+			data := &rawDecodedData{DecodedData: DecodedData{
+				UPIAccountInfo:      tt.upi,
+				TransactionCurrency: tt.txCurrency,
+				CountryCode:         tt.countryCode,
+			}}
+			got := data.validateUPI()
 			if !errors.Is(got, tt.wantErr) {
-				t.Errorf("validateUPIForDecode(%q, %q, %q) = %v, want %v", tt.upi, tt.txCurrency, tt.countryCode, got, tt.wantErr)
+				t.Errorf("validateUPI() upi=%q currency=%q country=%q = %v, want %v", tt.upi, tt.txCurrency, tt.countryCode, got, tt.wantErr)
 			}
 		})
 	}
@@ -543,10 +548,10 @@ func TestValidateTransactionAmount(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			data := &DecodedData{
+			data := &rawDecodedData{DecodedData: DecodedData{
 				TransactionAmount:   tt.amount,
 				TransactionCurrency: tt.currency,
-			}
+			}}
 			got := data.validateTransactionAmount()
 			if !errors.Is(got, tt.wantErr) {
 				t.Errorf("validateTransactionAmount() amount=%q currency=%q = %v, want %v", tt.amount, tt.currency, got, tt.wantErr)
@@ -577,10 +582,10 @@ func TestValidateDynamicFields(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			data := &DecodedData{
+			data := &rawDecodedData{DecodedData: DecodedData{
 				TransactionAmount:   tt.amount,
 				ExpirationTimestamp: tt.expiration,
-			}
+			}}
 			got := data.validateDynamicFields()
 			if !errors.Is(got, tt.wantErr) {
 				t.Errorf("validateDynamicFields() amount=%q expiration=%q = %v, want %v", tt.amount, tt.expiration, got, tt.wantErr)

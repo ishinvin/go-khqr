@@ -17,7 +17,7 @@ func TestGenerateIndividualSuccess(t *testing.T) {
 	tests := []struct {
 		name string
 		info IndividualInfo
-		want string // full expected QR from Java SDK; dynamic suffix will be stripped
+		want string // expected QR; tag 99 and CRC are not compared
 	}{
 		{
 			"USD_amount_1",
@@ -273,16 +273,7 @@ func TestGenerateIndividualSuccess(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if tt.info.Amount > 0 {
-				// Dynamic QR: strip timestamp (tag 99) + CRC suffix (46 chars)
-				got := data.QR[:len(data.QR)-46]
-				want := tt.want[:len(tt.want)-46]
-				if got != want {
-					t.Errorf("QR prefix mismatch\ngot:  %s\nwant: %s", got, want)
-				}
-			} else if data.QR != tt.want {
-				t.Errorf("QR mismatch\ngot:  %s\nwant: %s", data.QR, tt.want)
-			}
+			assertMatchesExpectedQR(t, data.QR, tt.want, tt.info.Amount > 0)
 		})
 	}
 }
@@ -489,15 +480,7 @@ func TestGenerateMerchantSuccess(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if tt.info.Amount > 0 {
-				got := data.QR[:len(data.QR)-46]
-				want := tt.want[:len(tt.want)-46]
-				if got != want {
-					t.Errorf("QR prefix mismatch\ngot:  %s\nwant: %s", got, want)
-				}
-			} else if data.QR != tt.want {
-				t.Errorf("QR mismatch\ngot:  %s\nwant: %s", data.QR, tt.want)
-			}
+			assertMatchesExpectedQR(t, data.QR, tt.want, tt.info.Amount > 0)
 		})
 	}
 }
@@ -1547,5 +1530,31 @@ func TestAdditionalDataTagAssignment(t *testing.T) {
 				t.Errorf("QR should not contain wrong tag assignment %q\nQR: %s", tt.wrongSnippet, data.QR)
 			}
 		})
+	}
+}
+
+// Lengths of the uncompared tail (tag 99 + CRC); expected QRs lack the unique ID.
+const (
+	crcLength             = 8                  // 6304 + 4 hex
+	staticTailLength      = 4 + 18 + crcLength // 9918 + unique ID
+	dynamicTailLength     = 4 + 52 + crcLength // 9952 + creation, expiration, unique ID
+	wantDynamicTailLength = 4 + 34 + crcLength // 9934 + creation, expiration
+)
+
+// assertMatchesExpectedQR compares the QR without tag 99 and the CRC, then checks that it passes Verify.
+func assertMatchesExpectedQR(t *testing.T, got, want string, isDynamic bool) {
+	t.Helper()
+	gotTail, wantTail := staticTailLength, crcLength
+	if isDynamic {
+		gotTail, wantTail = dynamicTailLength, wantDynamicTailLength
+	}
+	if len(got) < gotTail || len(want) < wantTail {
+		t.Fatalf("QR too short\ngot:  %s\nwant: %s", got, want)
+	}
+	if g, w := got[:len(got)-gotTail], want[:len(want)-wantTail]; g != w {
+		t.Errorf("QR mismatch\ngot:  %s\nwant: %s", g, w)
+	}
+	if err := Verify(got); err != nil {
+		t.Errorf("verify: %v", err)
 	}
 }
