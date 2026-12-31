@@ -28,6 +28,9 @@ type qrParams struct {
 	altLanguagePreference string
 	altMerchantName       string
 	altMerchantCity       string
+
+	oneLink     *bool
+	maxPayments *int
 }
 
 // generate builds a KHQR payload from type-agnostic parameters.
@@ -85,13 +88,8 @@ func generate(p *qrParams) *Data {
 		b.WriteString(encodeTLV(tagLanguageTemplate, lt))
 	}
 
-	// Timestamp (tag 99) — dynamic only
-	if isDynamic {
-		var ts strings.Builder
-		ts.WriteString(encodeTLV(subtagCreationTimestamp, formatTimestamp(time.Now().UnixMilli())))
-		ts.WriteString(encodeTLV(subtagExpirationTimestamp, formatTimestamp(p.expiration)))
-		b.WriteString(encodeTLV(tagTimestamp, ts.String()))
-	}
+	// tag 99 — always written
+	b.WriteString(encodeTLV(tagTimestamp, buildTimestampTag(p, isDynamic, time.Now().UnixMilli())))
 
 	// CRC (tag 63)
 	b.WriteString(tagCRC + "04")
@@ -99,6 +97,36 @@ func generate(p *qrParams) *Data {
 	payload += crc16Hex(payload)
 
 	return &Data{QR: payload}
+}
+
+// buildTimestampTag builds tag 99: timestamps (dynamic only), unique ID, then OneLink and max payments.
+func buildTimestampTag(p *qrParams, isDynamic bool, createdAt int64) string {
+	var b tlvWriter
+	if isDynamic {
+		// Creation Timestamp (subtag 00)
+		b.WriteString(encodeTLV(subtagCreationTimestamp, formatTimestamp(createdAt)))
+
+		// Expiration Timestamp (subtag 01)
+		b.WriteString(encodeTLV(subtagExpirationTimestamp, formatTimestamp(p.expiration)))
+	}
+
+	// Unique ID (subtag 02)
+	b.WriteString(encodeTLV(subtagUniqueID, generateUniqueID(createdAt)))
+
+	// OneLink (subtag 03)
+	if p.oneLink != nil {
+		flag := oneLinkNo
+		if *p.oneLink {
+			flag = oneLinkYes
+		}
+		b.WriteString(encodeTLV(subtagOneLink, flag))
+	}
+
+	// Max Payments (subtag 04)
+	if p.maxPayments != nil {
+		b.WriteString(encodeTLV(subtagMaxPayments, formatMaxPayments(*p.maxPayments)))
+	}
+	return b.String()
 }
 
 // generateIndividual builds a KHQR payload for an individual payment.
@@ -141,6 +169,8 @@ func generateIndividual(info *IndividualInfo) (*Data, error) {
 		altLanguagePreference: info.AltLanguagePreference,
 		altMerchantName:       info.AltMerchantName,
 		altMerchantCity:       info.AltMerchantCity,
+		oneLink:               info.OneLink,
+		maxPayments:           info.MaxPayments,
 	}), nil
 }
 
@@ -181,6 +211,8 @@ func generateMerchant(info *MerchantInfo) (*Data, error) {
 		altLanguagePreference: info.AltLanguagePreference,
 		altMerchantName:       info.AltMerchantName,
 		altMerchantCity:       info.AltMerchantCity,
+		oneLink:               info.OneLink,
+		maxPayments:           info.MaxPayments,
 	}), nil
 }
 
