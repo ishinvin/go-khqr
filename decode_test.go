@@ -782,3 +782,53 @@ func TestDecodeInvalid(t *testing.T) {
 		})
 	}
 }
+
+// --- Tag 99: unique ID, OneLink flag and max payments ---
+
+func TestDecodeOneLinkFields(t *testing.T) {
+	t.Parallel()
+
+	id := encodeTLV(subtagUniqueID, testUniqueID)
+	tests := []struct {
+		name        string
+		tagValue    string
+		uniqueID    *string
+		oneLink     *bool
+		maxPayments *int
+	}{
+		{"no_tag_99", "", nil, nil, nil},
+		{"only_timestamps", onlyTimestamps, nil, nil, nil},
+		{"all_fields", id + "030201" + "0403150", ptr(testUniqueID), ptr(true), ptr(150)},
+		{"not_one_link_unlimited", id + "030200" + "040200", ptr(testUniqueID), ptr(false), ptr(0)},
+		{"unique_id_only", id, ptr(testUniqueID), nil, nil},
+		{"one_link_five_payments", id + "030201" + "040205", ptr(testUniqueID), ptr(true), ptr(5)},
+		{"timestamps_not_one_link_150", onlyTimestamps + id + "030200" + "0403150", ptr(testUniqueID), ptr(false), ptr(150)},
+		{"max_payments_upper_limit", id + "0406999999", ptr(testUniqueID), nil, ptr(999999)},
+		{"subtags_any_order", "040205" + "030201" + id, ptr(testUniqueID), ptr(true), ptr(5)},
+		{"unknown_subtag_ignored", id + "030201" + "040205" + "0506future", ptr(testUniqueID), ptr(true), ptr(5)},
+		// Decode never rejects; values that break the verify rules come back nil.
+		{"bad_one_link", id + "030202", ptr(testUniqueID), nil, nil},
+		{"bad_max_payments", id + "04015", ptr(testUniqueID), nil, nil},
+		{"leading_zero_max_payments", id + "0403005", ptr(testUniqueID), nil, nil},
+		{"max_payments_not_digits", id + "0402ab", ptr(testUniqueID), nil, nil},
+		{"unique_id_too_short", "0213" + testUniqueID[:13] + "030201", nil, ptr(true), nil},
+		{"unique_id_bad_char", "0214" + testUniqueID[:13] + "-" + "030201", nil, ptr(true), nil},
+		// Empty sub-tags decode like absent ones.
+		{"unique_id_empty", "0200" + "030201", nil, ptr(true), nil},
+		{"one_link_empty", id + "0300", ptr(testUniqueID), nil, nil},
+		{"max_payments_empty", id + "0400", ptr(testUniqueID), nil, nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, err := Decode(qrWithTag99(tt.tagValue))
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			assertPtr(t, "UniqueID", d.UniqueID, tt.uniqueID)
+			assertPtr(t, "OneLink", d.OneLink, tt.oneLink)
+			assertPtr(t, "MaxPayments", d.MaxPayments, tt.maxPayments)
+		})
+	}
+}

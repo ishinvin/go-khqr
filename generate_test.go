@@ -1558,3 +1558,155 @@ func assertMatchesExpectedQR(t *testing.T, got, want string, isDynamic bool) {
 		t.Errorf("verify: %v", err)
 	}
 }
+
+// --- Tag 99: unique ID, OneLink flag and max payments ---
+
+func testIndividual(oneLink *bool, maxPayments *int) IndividualInfo {
+	return IndividualInfo{
+		BakongAccountID: "jonhsmith@nbcq",
+		MerchantName:    "Jonh Smith",
+		OneLink:         oneLink,
+		MaxPayments:     maxPayments,
+	}
+}
+
+func testMerchant(oneLink *bool, maxPayments *int) MerchantInfo {
+	return MerchantInfo{
+		BakongAccountID: "jonhsmith@nbcq",
+		MerchantName:    "Jonh Smith",
+		MerchantCity:    "Phnom Penh",
+		MerchantID:      "123456",
+		AcquiringBank:   "Dev Bank",
+		OneLink:         oneLink,
+		MaxPayments:     maxPayments,
+	}
+}
+
+// tag99Value returns the content of tag 99 in qr.
+func tag99Value(t *testing.T, qr string) string {
+	t.Helper()
+	entries, err := parseTLV(qr)
+	if err != nil {
+		t.Fatalf("parse QR: %v", err)
+	}
+	for _, e := range entries {
+		if e.Tag == tagTimestamp {
+			return e.Value
+		}
+	}
+	t.Fatalf("QR has no tag 99: %s", qr)
+	return ""
+}
+
+// verifyAndDecode checks that qr passes Verify and has a valid unique ID, and returns its decoded data.
+func verifyAndDecode(t *testing.T, qr string) *DecodedData {
+	t.Helper()
+	if err := Verify(qr); err != nil {
+		t.Errorf("verify: %v", err)
+	}
+	d, err := Decode(qr)
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if d.UniqueID == nil {
+		t.Fatalf("unique ID missing or invalid: %s", qr)
+	}
+	return d
+}
+
+func TestGenerateOneLinkFields(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		oneLink     *bool
+		maxPayments *int
+		want        string // sub-tags after the unique ID
+	}{
+		{"no_settings", nil, nil, ""},
+		{"one_link_only", ptr(true), nil, "030201"},
+		{"not_one_link_only", ptr(false), nil, "030200"},
+		{"one_time_only", nil, ptr(1), "040201"},
+		{"unlimited_only", nil, ptr(0), "040200"},
+		{"padded_to_two_digits_only", nil, ptr(5), "040205"},
+		{"three_digits_only", nil, ptr(150), "0403150"},
+		{"upper_limit_only", nil, ptr(999999), "0406999999"},
+		{"one_time_one_link", ptr(true), ptr(1), "030201040201"},
+		{"one_time_not_one_link", ptr(false), ptr(1), "030200040201"},
+		{"five_payments", ptr(true), ptr(5), "030201040205"},
+		{"150_payments", ptr(true), ptr(150), "0302010403150"},
+		{"max_payments", ptr(true), ptr(999999), "0302010406999999"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ind, err := GenerateIndividual(testIndividual(tt.oneLink, tt.maxPayments))
+			if err != nil {
+				t.Fatalf("individual: %v", err)
+			}
+			mer, err := GenerateMerchant(testMerchant(tt.oneLink, tt.maxPayments))
+			if err != nil {
+				t.Fatalf("merchant: %v", err)
+			}
+			for _, qr := range []string{ind.QR, mer.QR} {
+				d := verifyAndDecode(t, qr)
+				if got, want := tag99Value(t, qr), encodeTLV(subtagUniqueID, *d.UniqueID)+tt.want; got != want {
+					t.Errorf("tag 99 = %q, want %q", got, want)
+				}
+				assertPtr(t, "OneLink", d.OneLink, tt.oneLink)
+				assertPtr(t, "MaxPayments", d.MaxPayments, tt.maxPayments)
+			}
+		})
+	}
+}
+
+func TestGenerateOneLinkFieldsDynamic(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		oneLink     *bool
+		maxPayments *int
+		want        string // sub-tags after the unique ID
+	}{
+		{"one_link_one_time", ptr(true), ptr(1), "030201040201"},
+		{"not_one_link_150_payments", ptr(false), ptr(150), "0302000403150"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			info := testIndividual(tt.oneLink, tt.maxPayments)
+			info.Amount = 10000
+			info.ExpirationTimestamp = time.Now().Add(5 * time.Minute).UnixMilli()
+			data, err := GenerateIndividual(info)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			d := verifyAndDecode(t, data.QR)
+			want := encodeTLV(subtagCreationTimestamp, d.CreationTimestamp) +
+				encodeTLV(subtagExpirationTimestamp, formatTimestamp(info.ExpirationTimestamp)) +
+				encodeTLV(subtagUniqueID, *d.UniqueID) + tt.want
+			if got := tag99Value(t, data.QR); got != want || len(d.CreationTimestamp) != 13 {
+				t.Errorf("tag 99 = %q, want %q", got, want)
+			}
+			assertPtr(t, "OneLink", d.OneLink, tt.oneLink)
+			assertPtr(t, "MaxPayments", d.MaxPayments, tt.maxPayments)
+		})
+	}
+}
+
+func TestGenerateMaxPaymentsInvalid(t *testing.T) {
+	t.Parallel()
+
+	for _, n := range []int{-1, 1000000} {
+		if _, err := GenerateIndividual(testIndividual(nil, ptr(n))); !errors.Is(err, ErrMaxPaymentsInvalid) {
+			t.Errorf("individual max payments %d: got %v, want %v", n, err, ErrMaxPaymentsInvalid)
+		}
+		if _, err := GenerateMerchant(testMerchant(nil, ptr(n))); !errors.Is(err, ErrMaxPaymentsInvalid) {
+			t.Errorf("merchant max payments %d: got %v, want %v", n, err, ErrMaxPaymentsInvalid)
+		}
+	}
+}

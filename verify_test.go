@@ -169,3 +169,55 @@ func TestVerifyError(t *testing.T) {
 		})
 	}
 }
+
+// --- Tag 99: unique ID, OneLink flag and max payments ---
+
+func TestVerifyOneLinkFields(t *testing.T) {
+	t.Parallel()
+
+	id := encodeTLV(subtagUniqueID, testUniqueID)
+	tests := []struct {
+		name     string
+		tagValue string
+		wantErr  error
+	}{
+		// Backward compatibility: sub-tags 02 to 04 are optional.
+		{"no_tag_99", "", nil},
+		{"only_timestamps", onlyTimestamps, nil},
+		{"unique_id_only", id, nil},
+		{"one_link_without_unique_id", "030201", nil},
+		{"max_payments_without_unique_id", "040201", nil},
+		{"unknown_subtag_ignored", id + "0502ab", nil},
+		{"all_valid", id + "030201" + "0403150", nil},
+		{"lowercase_id_not_one_link_unlimited", "0214abcdefghijklmn" + "030200" + "040200", nil},
+		{"digits_id_max_payments_upper_limit", "021401234567890123" + "0406999999", nil},
+
+		{"unique_id_too_short", "0213" + testUniqueID[:13], ErrUniqueIDInvalid},
+		{"unique_id_too_long", "0215" + testUniqueID + "A", ErrUniqueIDInvalid},
+		{"unique_id_bad_char", "0214" + testUniqueID[:13] + "-", ErrUniqueIDInvalid},
+		{"unique_id_non_ascii_digit", "0214" + "0VZxQCKux7Kq\u17e2Z", ErrUniqueIDInvalid},
+		{"unique_id_empty", "0200", ErrUniqueIDInvalid},
+		{"one_link_bad_value", id + "030202", ErrOneLinkInvalid},
+		{"one_link_one_digit", id + "03011", ErrOneLinkInvalid},
+		{"one_link_empty", id + "0300", ErrOneLinkInvalid},
+		{"max_payments_one_digit", id + "04015", ErrMaxPaymentsInvalid},
+		{"max_payments_leading_zero", id + "0403005", ErrMaxPaymentsInvalid},
+		{"max_payments_too_long", id + "04071000000", ErrMaxPaymentsInvalid},
+		{"max_payments_not_digits", id + "0402ab", ErrMaxPaymentsInvalid},
+		{"max_payments_negative", id + "0402-1", ErrMaxPaymentsInvalid},
+		{"max_payments_empty", id + "0400", ErrMaxPaymentsInvalid},
+
+		// Several invalid sub-tags are reported in order: unique ID, OneLink, max payments.
+		{"several_invalid_unique_id_first", "0205short" + "030209" + "04015", ErrUniqueIDInvalid},
+		{"several_invalid_one_link_next", id + "030209" + "04015", ErrOneLinkInvalid},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if err := Verify(qrWithTag99(tt.tagValue)); !errors.Is(err, tt.wantErr) {
+				t.Errorf("got %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+}

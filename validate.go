@@ -431,15 +431,15 @@ func (data *rawDecodedData) validateDynamicFields() error {
 	return nil
 }
 
-// validateOneLinkFields validates tag 99 sub-tags 02 to 04; an absent sub-tag is valid.
+// validateOneLinkFields validates tag 99 sub-tags 02 to 04; an absent sub-tag is valid, an empty one is not.
 func (data *rawDecodedData) validateOneLinkFields() error {
-	if data.UniqueID != "" && !uniqueIDRegex.MatchString(data.UniqueID) {
+	if data.UniqueID != nil && !uniqueIDRegex.MatchString(*data.UniqueID) {
 		return ErrUniqueIDInvalid
 	}
-	if data.OneLink != "" && data.OneLink != oneLinkYes && data.OneLink != oneLinkNo {
+	if data.OneLink != nil && *data.OneLink != oneLinkYes && *data.OneLink != oneLinkNo {
 		return ErrOneLinkInvalid
 	}
-	if data.MaxPayments != "" && !maxPaymentsRegex.MatchString(data.MaxPayments) {
+	if data.MaxPayments != nil && !maxPaymentsRegex.MatchString(*data.MaxPayments) {
 		return ErrMaxPaymentsInvalid
 	}
 	return nil

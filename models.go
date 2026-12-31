@@ -114,14 +114,15 @@ type DecodedData struct {
 	AltLanguagePreference   string
 	AltMerchantName         string
 	AltMerchantCity         string
-	UniqueID                string // empty when absent or invalid
-	OneLink                 *bool  // nil when absent or invalid
-	MaxPayments             *int   // nil when absent or invalid; 0 means unlimited
+	UniqueID                *string // nil when absent or invalid
+	OneLink                 *bool   // nil when absent or invalid
+	MaxPayments             *int    // nil when absent or invalid; 0 means unlimited
 }
 
-// rawDecodedData is DecodedData with OneLink and MaxPayments as raw strings, for verify.
+// rawDecodedData is DecodedData with tag 99 sub-tags 02 to 04 as written, for verify:
+// nil when the sub-tag is absent, "" when it is present but empty.
 type rawDecodedData struct {
-	DecodedData
-	OneLink     string
-	MaxPayments string
+	DecodedData // UniqueID holds the value as written; toDecodedData clears an invalid one
+	OneLink     *string
+	MaxPayments *string
 }
